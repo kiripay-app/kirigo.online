@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { leafletLayer } from 'protomaps-leaflet';
+import { tt } from "../i18n";
 
 type Pt = { lat: number; lng: number };
 const dot = (bg: string, size: number) => L.divIcon({ className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
@@ -36,5 +37,5 @@ export function WhereMap({ seen, phone, reachKm }: { seen: Pt | null; phone: Pt 
     else if (pts.length === 2) m.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng] as [number, number])), { padding: [40, 40], maxZoom: 16 });
   }, [seen?.lat, seen?.lng, phone?.lat, phone?.lng, reachKm]);
 
-  return <div ref={el} role="img" aria-label="Map of where KiriGo sees you" style={{ height: 220, borderRadius: 12, overflow: 'hidden', margin: '8px 0', zIndex: 0 }} />;
+  return <div ref={el} role="img" aria-label={tt("Map of where KiriGo sees you")} style={{ height: 220, borderRadius: 12, overflow: 'hidden', margin: '8px 0', zIndex: 0 }} />;
 }

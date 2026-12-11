@@ -160,6 +160,15 @@ async function main() {
   ok(c3.status === 'CANCELLED', 'cancel before pickup → full refund');
 
   await drv('/offline', { method: 'POST' });
+  // --- the driver downloads a copy of their data (Data Protection Act 2025, s15)
+  const mine = await drv('/my-data');
+  ok(mine.driver?.driver_code === applied.driverCode && mine.jobs.length >= 1, `driver's data copy has their details and ${mine.jobs.length} job(s)`);
+  const flat = JSON.stringify(mine);
+  ok(!/kiripay_user_id|handoff_code_hash|r2_key|token/.test(flat), "no secrets or storage keys in the copy");
+  ok(!/customer_id|to_phone|share_phone/.test(flat), "no customers' details in the driver's copy");
+  const privacy = await fetch(BASE + '/privacy');
+  ok(privacy.status === 200 && /Data Protection Act 2025/.test(await privacy.text()), 'privacy policy page is up at /privacy');
+
   console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');
   process.exit(fails ? 1 : 0);
 

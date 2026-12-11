@@ -1,5 +1,5 @@
 import type { Actor, Env } from '../env';
-import { ApiError, newId, nowIso, plusMs } from './util';
+import { ApiError, newId, nowIso, plusMs, safeEqual } from './util';
 
 export type PhotoKind = 'pickup' | 'handoff' | 'problem' | 'return_receipt' | 'licence' | 'vehicle' | 'selfie';
 
@@ -70,7 +70,8 @@ export async function photoUrl(env: Env, photoId: string): Promise<string> {
 
 export async function checkPhotoUrl(env: Env, photoId: string, exp: string, sig: string): Promise<boolean> {
   if (Number(exp) < Date.now() / 1000) return false;
-  return (await sign(env, `${photoId}.${exp}`)) === sig;
+  // constant-time, so a forged link can't be worked out by timing guesses
+  return safeEqual(await sign(env, `${photoId}.${exp}`), String(sig));
 }
 
 async function sign(env: Env, msg: string) {

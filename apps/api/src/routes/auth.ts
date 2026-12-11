@@ -55,7 +55,8 @@ auth.get('/callback', async (c) => {
 
 /** Development only (KIRIPAY_MODE=mock): sign in as anyone. */
 auth.get('/dev', async (c) => {
-  if (c.env.KIRIPAY_MODE !== 'mock' || c.env.APP_ENV === 'production') throw new ApiError('NOT_FOUND', 404);
+  // fails closed: only a machine that says it is a development machine (APP_ENV=development, as in .dev.vars) can use this
+  if (c.env.KIRIPAY_MODE !== 'mock' || c.env.APP_ENV !== 'development') throw new ApiError('NOT_FOUND', 404);
   const user = c.req.query('user') ?? 'u_dev';
   const drv = await c.env.DB.prepare('SELECT id FROM drivers WHERE kiripay_user_id=?').bind(user).first<{ id: string }>();
   const token = await signSession(c.env, { sub: user, name: c.req.query('name') ?? 'Dev', mfa: true, adm: c.req.query('admin') ? (c.req.query('admin') === 'cashier' ? 'cashier' : 'super_admin') : null, drv: drv?.id ?? null, kyc: Number(c.req.query('kyc') ?? 2) });

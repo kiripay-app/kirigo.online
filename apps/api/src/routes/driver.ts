@@ -2,6 +2,10 @@ import { enforceBand, rateGuide } from '../lib/rates';
 import { adultsOnly, driverApplyRequest, sendBidRequest, gpsPoint, handoffRequest, rateCardSchema, rateRequest, rideApplyRequest, rideRateCardSchema, validateRateCard } from '@kirigo/shared';
 import { Hono } from 'hono';
 import { z } from 'zod';
+
+// real GPS never leaves these ranges; anything else is a broken or hand-made request
+const LAT = z.number().min(-90).max(90);
+const LNG = z.number().min(-180).max(180);
 import type { Actor, AppEnv, Env } from '../env';
 import { requireDriver, requireMember, signSession, type SessionClaims } from '../lib/auth';
 import { checkHandoff, trackTicket } from '../lib/handoff';
@@ -106,6 +110,37 @@ d.get('/me', async (c) => {
 
 d.get('/rates', async (c) => c.json(rateGuide(await loadSettings(c.env.DB))));
 
+/**
+ * "Download my data" (Data Protection Act 2025, s15): a copy of what KiriGo holds about the driver, in one file.
+ * Trips are listed with their times, places and money, but not customers' or recipients' names and phone numbers
+ * (other people's details). Photos are listed, not included: they are kept for a short time only (see /privacy).
+ */
+d.get('/my-data', async (c) => {
+  const id = meId(c); const db = c.env.DB;
+  const all = (sql: string) => db.prepare(sql).bind(id).all<any>().then((r) => r.results ?? []);
+  const [driver, vehicles, rateCards, rideRates, shifts, jobs, fees, ratingsGiven, ratingsReceived, faceReports, photos] = await Promise.all([
+    db.prepare('SELECT id, driver_code, first_name, status, licence_expiry, licence_matches_kyc, approved_at, free_until, fee_paid_until, rating_avg, rating_count, deliveries, created_at, deliveries_on, rides_on, ride_status, ride_seats, ride_approved_at FROM drivers WHERE id=?').bind(id).first<any>(),
+    all('SELECT type, plate, colour, can_bulky, active FROM vehicles WHERE driver_id=?'),
+    all('SELECT * FROM rate_cards WHERE driver_id=?'),
+    all('SELECT * FROM ride_rate_cards WHERE driver_id=?'),
+    all('SELECT online_at, offline_at, spot_check_result FROM shifts WHERE driver_id=? ORDER BY online_at DESC LIMIT 5000'),
+    all(`SELECT id, service, kind, status, created_at, assigned_at, picked_up_at, handed_over_at, closed_at, pickup_lat, pickup_lng, drop_lat, drop_lng,
+      distance_m, delivery_cents, waiting_cents, extra_cost_cents, driver_paid FROM orders WHERE driver_id=? ORDER BY created_at DESC LIMIT 5000`),
+    all('SELECT period, amount_cents, status, created_at FROM driver_fees WHERE driver_id=?'),
+    all("SELECT order_id, stars, comment, created_at FROM ratings WHERE from_type='driver' AND from_id=?"),
+    all("SELECT order_id, stars, reasons_json, comment, created_at FROM ratings WHERE to_type='driver' AND to_id=? AND visible_at IS NOT NULL AND removed_by IS NULL"),
+    all('SELECT order_id, reason, paused_driver, at, handled_at, note FROM face_reports WHERE driver_id=?'),
+    all("SELECT kind, order_id, taken_at, delete_after, deleted_at FROM photos WHERE taken_by_type='driver' AND taken_by=?"),
+  ]);
+  return new Response(JSON.stringify({
+    about: 'Your personal information held by KiriGo (Nauoi IT Services, Kiribati), as at the date below. Amounts are in cents. Questions: privacy@nauoi.com.ki',
+    made_at: new Date().toISOString(),
+    driver, vehicles, prices: { deliveries: rateCards, rides: rideRates }, shifts, jobs, fees,
+    ratings_you_gave: ratingsGiven, ratings_you_received: ratingsReceived, face_check_reports: faceReports, photos_you_took: photos,
+  }, null, 2), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
+    'content-disposition': `attachment; filename="kirigo-my-data-${new Date().toISOString().slice(0, 10)}.json"` } });
+});
+
 /** Price estimator: what a trip costs with my prices, and KiriGo's suggested price, before quoting a customer. */
 d.post('/estimate', async (c) => {
   const pt = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
@@ -141,7 +176,7 @@ d.post('/photos', async (c) => {
 });
 
 d.post('/online', async (c) => {
-  const b = await body(c, z.object({ selfiePhotoId: z.string(), lat: z.number(), lng: z.number() }));
+  const b = await body(c, z.object({ selfiePhotoId: z.string(), lat: LAT, lng: LNG }));
   const row = await c.env.DB.prepare('SELECT * FROM drivers WHERE id=?').bind(meId(c)).first<any>();
   if (row.status !== 'approved') throw new ApiError('NOT_APPROVED_YET', 403);
   const fee = await feeStatus(c.env, row);
@@ -165,7 +200,7 @@ d.post('/offline', async (c) => {
 
 /** Position while online and free: only kept in memory for matching (not stored). */
 d.post('/position', async (c) => {
-  const b = await body(c, z.object({ lat: z.number(), lng: z.number() }));
+  const b = await body(c, z.object({ lat: LAT, lng: LNG }));
   const r = await presence(c.env, 'position', { driverId: meId(c), lat: b.lat, lng: b.lng });
   // the shift is open but the matcher lost track of this driver (e.g. after a restart): put them back
   if (r?.offline) {
@@ -289,7 +324,7 @@ d.post('/jobs/:id/gps', async (c) => {
 
 d.post('/jobs/:id/status', async (c) => {
   const o = await myJob(c, c.req.param('id'));
-  const b = await body(c, z.object({ status: z.enum(['at_pickup', 'picked_up', 'arrived']), lat: z.number(), lng: z.number(), code: z.string().optional(), token: z.string().optional() }));
+  const b = await body(c, z.object({ status: z.enum(['at_pickup', 'picked_up', 'arrived']), lat: LAT, lng: LNG, code: z.string().optional(), token: z.string().optional() }));
   const at = { lat: b.lat, lng: b.lng };
   if (b.status === 'at_pickup') return c.json(await orderView(c.env, await transition(c.env, o, 'AT_SHOP', c.get('actor'), { at, set: o.service === 'ride' ? { at_pickup_at: nowIso() } : {} }), c.get('actor')));
   if (b.status === 'picked_up' && o.service === 'ride') {
@@ -316,7 +351,7 @@ d.post('/jobs/:id/status', async (c) => {
  */
 d.post('/jobs/:id/here', async (c) => {
   let o = await myJob(c, c.req.param('id'));
-  const b = await body(c, z.object({ lat: z.number(), lng: z.number() }));
+  const b = await body(c, z.object({ lat: LAT, lng: LNG }));
   const at = { lat: b.lat, lng: b.lng };
   const pickupStage = ['DRIVER_ASSIGNED', 'AT_SHOP'].includes(o.status);
   const dropStage = ['PICKED_UP', 'ARRIVED'].includes(o.status);
@@ -418,7 +453,7 @@ d.post('/sync', async (c) => {
 
 d.post('/jobs/:id/not-delivered', async (c) => {
   const o = await myJob(c, c.req.param('id'));
-  const b = await body(c, z.object({ reason: z.enum(['no_adult', 'customer_absent']), lat: z.number(), lng: z.number() }));
+  const b = await body(c, z.object({ reason: z.enum(['no_adult', 'customer_absent']), lat: LAT, lng: LNG }));
   if (o.status !== 'ARRIVED') throw new ApiError('NOT_ARRIVED', 409);
   const s = await loadSettings(c.env.DB);
   const arrived = await c.env.DB.prepare("SELECT at FROM order_events WHERE order_id=? AND type='status:ARRIVED' ORDER BY id DESC LIMIT 1").bind(o.id).first<{ at: string }>();
@@ -515,7 +550,7 @@ d.put('/rides/rate-card', async (c) => {
 d.post('/jobs/:id/end-ride', async (c) => {
   const o = await myJob(c, c.req.param('id'));
   if (o.service !== 'ride') throw new ApiError('NOT_A_RIDE', 409);
-  const b = await body(c, z.object({ lat: z.number(), lng: z.number() }));
+  const b = await body(c, z.object({ lat: LAT, lng: LNG }));
   return c.json(await orderView(c.env, await endRide(c.env, o, c.get('actor'), b), c.get('actor')));
 });
 
@@ -523,14 +558,14 @@ d.post('/jobs/:id/end-ride', async (c) => {
 d.post('/jobs/:id/no-show', async (c) => {
   const o = await myJob(c, c.req.param('id'));
   if (o.service !== 'ride') throw new ApiError('NOT_A_RIDE', 409);
-  const b = await body(c, z.object({ lat: z.number(), lng: z.number() }));
+  const b = await body(c, z.object({ lat: LAT, lng: LNG }));
   return c.json(await orderView(c.env, await noShow(c.env, o, c.get('actor'), b), c.get('actor')));
 });
 
 /** Emergency button (driver). */
 d.post('/jobs/:id/emergency', async (c) => {
   const o = await myJob(c, c.req.param('id'));
-  const b = await body(c, z.object({ lat: z.number().optional(), lng: z.number().optional() }));
+  const b = await body(c, z.object({ lat: LAT.optional(), lng: LNG.optional() }));
   await emergency(c.env, o, 'driver', b.lat != null && b.lng != null ? { lat: b.lat, lng: b.lng } : null);
   return c.json({ ok: true });
 });

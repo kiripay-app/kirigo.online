@@ -1,3 +1,4 @@
+import { tt } from "./i18n";
 /** Tiny client for the KiriGo API with the session from "Sign in with KiriPay". */
 
 const KEY = (app: string) => `kirigo.${app}.token`;
@@ -49,7 +50,7 @@ export function client(app: 'driver' | 'admin', onSignedOut: () => void) {
 export const money = (cents: number | null | undefined) => (cents == null ? '—' : `$${(cents / 100).toFixed(2)}`);
 
 /** Plain-language messages for the error codes a driver or admin is likely to see. */
-const MESSAGES: Record<string, string> = {
+const REASONS: Record<string, string> = {
   OFFLINE: 'No internet connection. Try again when you have signal.',
   TWO_STEP_REQUIRED: 'Turn on two-step sign-in in KiriPay first (Settings → Security), then sign in again.',
   NOT_APPROVED_YET: 'Your application is still being checked.',
@@ -72,8 +73,8 @@ const MESSAGES: Record<string, string> = {
   ID_CHECK_REQUIRED: 'Your ID needs to be approved in KiriPay first (Verify your account → Level 2).',
 };
 export const explain = (e: unknown) => {
-  if (e instanceof ApiError && e.code === 'RATE_OUT_OF_RANGE' && Array.isArray(e.data?.errs)) return `${e.data.errs.join('. ')}.`;
-  if (e instanceof ApiError) return MESSAGES[e.code] ?? e.code.replace(/_/g, ' ').toLowerCase();
+  if (e instanceof ApiError && e.code === 'RATE_OUT_OF_RANGE' && Array.isArray(e.data?.errs)) return `${e.data.errs.map((x: string) => tt(x)).join('. ')}.`;
+  if (e instanceof ApiError) return REASONS[e.code] ? tt(REASONS[e.code]!) : e.code.replace(/_/g, ' ').toLowerCase();
   return String(e);
 };
 

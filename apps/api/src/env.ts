@@ -10,6 +10,7 @@ export interface Env {
   HANDOFF_PRIVATE_KEY: string;
   HANDOFF_PUBLIC_KEY: string;
   KIRIPAY_URL?: string;
+  TRANSLATE_URL?: string;   // KiriPay Translate (default https://translate.kiripay.online): approved Kiribati/Chinese for the driver app
   KIRIPAY_ESCROW_KEY?: string;
   KIRIPAY_SERVICE_KEY?: string;
   /** secret, the same value as KiriPay's KIRIGO_SMS_KEY: texts to non-members go through KiriPay's Twilio (src/lib/sms.ts) */

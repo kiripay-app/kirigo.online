@@ -52,6 +52,22 @@ app.get('/api/health', (c) => c.json({ ok: true, service: 'kirigo', mode: c.env.
 /** The driver app needs the handoff public key to check customers' QR codes offline. */
 app.get('/api/handoff-key', (c) => c.json({ publicKey: c.env.HANDOFF_PUBLIC_KEY }));
 
+// Languages for the driver app: the approved translations from KiriPay Translate. The app keeps a copy on the phone and uses
+// it over the one built in, next time it opens. Public (it is the app's own wording); only plain strings are passed on, and if
+// the translation site can't be reached the app keeps the copy it already has (503, never an empty list).
+app.get('/api/lang/:lang', async (c) => {
+  const lang = c.req.param('lang');
+  if (!['zh', 'gil'].includes(lang)) return c.json({ error: 'NOT_FOUND' }, 404);
+  try {
+    const r = await fetch(`${c.env.TRANSLATE_URL || 'https://translate.kiripay.online'}/published/kirigo/${lang}.json`, { cf: { cacheTtl: 300, cacheEverything: true } } as RequestInit);
+    if (!r.ok) return c.json({ error: 'UNAVAILABLE' }, 503);
+    const d = (await r.json()) as Record<string, unknown>;
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(d ?? {})) if (typeof v === 'string' && k.length <= 2000 && v.length <= 2000) out[k] = v;
+    return c.json(out, 200, { 'cache-control': 'public, max-age=300' });
+  } catch { return c.json({ error: 'UNAVAILABLE' }, 503); }
+});
+
 app.route('/api/svc', svc);
 app.route('/api/pos/shops/:shopId', pos);
 app.route('/api/driver', driver);

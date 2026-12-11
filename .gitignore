@@ -17,3 +17,10 @@ android/
 /*.key
 .env
 .env.*
+
+# never commit copies of a live database (they hold customers' personal data): keep them encrypted, outside the project
+*.sql.gz
+*.sqlite
+*.db
+/*backup*
+/*.sql

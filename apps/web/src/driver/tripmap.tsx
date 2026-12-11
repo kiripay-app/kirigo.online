@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { leafletLayer } from 'protomaps-leaflet';
+import { tt } from "../i18n";
 
 export type Pt = { lat: number; lng: number };
 const dot = (bg: string, size: number) => L.divIcon({ className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
@@ -32,5 +33,5 @@ export function TripMap({ from, to, onTap }: { from: Pt | null; to: Pt | null; o
     if (from && to) pins.current.push(L.polyline([[from.lat, from.lng], [to.lat, to.lng]], { color: '#F59F00', weight: 2, dashArray: '6 6' }).addTo(m));
   }, [from?.lat, from?.lng, to?.lat, to?.lng]);
 
-  return <div ref={el} role="application" aria-label="Map: tap the pickup, then the drop-off" style={{ height: 300, borderRadius: 12, overflow: 'hidden', margin: '8px 0', zIndex: 0 }} />;
+  return <div ref={el} role="application" aria-label={tt("Map: tap the pickup, then the drop-off")} style={{ height: 300, borderRadius: 12, overflow: 'hidden', margin: '8px 0', zIndex: 0 }} />;
 }

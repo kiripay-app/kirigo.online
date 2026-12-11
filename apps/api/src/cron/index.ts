@@ -90,6 +90,13 @@ export async function runCron(env: Env, at: Date) {
         env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(ago(48)),
         env.DB.prepare('DELETE FROM auth_states WHERE created_at < ?').bind(ago(1)),
         env.DB.prepare('DELETE FROM webhooks_out WHERE delivered_at IS NOT NULL AND delivered_at < ?').bind(ago(24 * 30)),
+        // Data Protection Act 2025 s10 (keep personal data no longer than needed):
+        // a recipient's number is only needed to send their texts: blanked 30 days after
+        env.DB.prepare("UPDATE sms_out SET to_phone='', values_json='{}' WHERE to_phone<>'' AND created_at < ? AND (sent_at IS NOT NULL OR gave_up_reason IS NOT NULL)").bind(ago(24 * 30)),
+        // the last place a trip was seen stopped is only for watching a trip in progress
+        env.DB.prepare('DELETE FROM trip_watch WHERE order_id IN (SELECT id FROM orders WHERE closed_at IS NOT NULL AND closed_at < ?)').bind(ago(24)),
+        // chat between driver and customer: 180 days, unless the trip is in an open dispute
+        env.DB.prepare('DELETE FROM messages WHERE created_at < ? AND order_id NOT IN (SELECT order_id FROM disputes WHERE ruled_at IS NULL)').bind(ago(24 * 180)),
       ])],
     );
   }

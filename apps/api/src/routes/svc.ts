@@ -2,6 +2,10 @@ import { placeRequest, rideWaitRequest, latLng } from '@kirigo/shared';
 import { createOrderRequest, createRideRequest, problemRequest, sendChooseRequest, sendJobRequest, quoteRequest, rateRequest, rideQuoteRequest, roadDistance, PRE_PICKUP } from '@kirigo/shared';
 import { Hono } from 'hono';
 import { z } from 'zod';
+
+// real GPS never leaves these ranges; anything else is a broken or hand-made request
+const LAT = z.number().min(-90).max(90);
+const LNG = z.number().min(-180).max(180);
 import type { AppEnv } from '../env';
 import { requireKiriPay } from '../lib/auth';
 import { handoffCode, handoffToken, trackTicket } from '../lib/handoff';
@@ -326,7 +330,7 @@ svc.delete('/orders/:id/buddies', async (c) => {
 /** Emergency button (rider). Alerts Trip buddies and KiriGo admin with the live location. */
 svc.post('/orders/:id/emergency', async (c) => {
   const o = await mine(c, c.req.param('id'));
-  const b = await body(c, z.object({ lat: z.number().optional(), lng: z.number().optional() }));
+  const b = await body(c, z.object({ lat: LAT.optional(), lng: LNG.optional() }));
   await emergency(c.env, o, 'customer', b.lat != null && b.lng != null ? { lat: b.lat, lng: b.lng } : null);
   return c.json({ ok: true });
 });

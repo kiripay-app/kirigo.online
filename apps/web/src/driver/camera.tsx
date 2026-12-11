@@ -1,5 +1,6 @@
 import jsQR from 'jsqr';
 import { useEffect, useRef, useState } from 'react';
+import { tt } from "../i18n";
 
 /**
  * In-app camera only — no gallery — so a proof photo is always taken on the spot.
@@ -14,7 +15,7 @@ export function CameraShot({ facing = 'environment', label, onShot }: {
     let stream: MediaStream | null = null;
     navigator.mediaDevices?.getUserMedia({ video: { facingMode: facing }, audio: false })
       .then((s) => { stream = s; if (video.current) { video.current.srcObject = s; void video.current.play(); } })
-      .catch(() => setErr('Camera blocked. Allow camera access for KiriGo in your phone settings.'));
+      .catch(() => setErr(tt("Camera blocked. Allow camera access for KiriGo in your phone settings.")));
     return () => stream?.getTracks().forEach((t) => t.stop());
   }, [facing]);
   const snap = () => {
@@ -57,7 +58,7 @@ export function QrScan({ onCode }: { onCode: (text: string) => void }) {
     };
     navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'environment' } })
       .then((s) => { stream = s; if (video.current) { video.current.srcObject = s; void video.current.play(); tick(); } })
-      .catch(() => setErr('Camera blocked. Type the 4-digit code instead.'));
+      .catch(() => setErr(tt("Camera blocked. Type the 4-digit code instead.")));
     return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
   }, [onCode]);
   return err ? <div className="error">{err}</div> : <video ref={video} playsInline muted />;
