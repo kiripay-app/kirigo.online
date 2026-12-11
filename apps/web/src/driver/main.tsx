@@ -9,6 +9,7 @@ const TripMap = lazy(() => import('./tripmap').then((m) => ({ default: m.TripMap
 import { appUpdate, isApp, openDownload, setupPush, startBackgroundLocation, stopBackgroundLocation, type PublicApp } from './native';
 import { ring, unlockSounds } from './sounds';
 import { every } from '../activity';
+import { reopenKiriPay, signInWithKiriPay, signInWithPassword, WEB_SIGN_IN } from './kiripayApp';
 
 unlockSounds();
 import { addPending, checkQrOffline, pending, refreshKey, syncPending, toDataUrl } from './offline';
@@ -142,13 +143,21 @@ function Top({ right }: { right?: React.ReactNode }) {
 }
 
 function SignIn() {
+  const [waiting, setWaiting] = useState(false);
+  const [err, setErr] = useState('');
+  const go = (e: React.MouseEvent) => { if (!isApp) return; e.preventDefault(); setErr(''); void signInWithKiriPay(setWaiting, (code) => setErr(code === 'SIGN_IN_EXPIRED' ? tt("That sign-in ran out of time. Tap Sign in with KiriPay again.") : tt("KiriPay didn't confirm the sign-in. Tap Sign in with KiriPay again."))); };
   return (
     <div className="app">
       <Top />
       <div className="card">
         <h2>{tt("Mauri!")}</h2>
         <p>{tt("Sign in with your KiriPay account. You'll be paid into your KiriPay wallet, and you need two-step sign-in turned on in KiriPay.")}</p>
-        <a className="btn block" href="/auth/start?app=driver">{tt("Sign in with KiriPay")}</a>
+        {err && <div className="error">{err}</div>}
+        {waiting ? <>
+          <p><b>{tt("Tap Allow in the KiriPay app, then come back here.")}</b></p>
+          <button className="btn block" onClick={reopenKiriPay}>{tt("Open KiriPay again")}</button>
+          <button className="secondary block" style={{ marginTop: 8 }} onClick={signInWithPassword}>{tt("Sign in with my KiriPay password instead")}</button>
+        </> : <a className="btn block" href={WEB_SIGN_IN} onClick={go}>{tt("Sign in with KiriPay")}</a>}
       </div>
       <GetTheApp />
     </div>
@@ -187,7 +196,7 @@ function UpdateNotice() {
 
 /** Before the form: KiriPay must have checked their ID, and two-step sign-in must be on. */
 function GetReady({ twoStep, idOk }: { twoStep: boolean; idOk: boolean }) {
-  const again = () => { setToken('driver', null); location.href = '/auth/start?app=driver'; };
+  const again = () => { setToken('driver', null); void signInWithKiriPay(() => {}, () => location.reload()); };
   return (
     <div className="app">
       <Top />
