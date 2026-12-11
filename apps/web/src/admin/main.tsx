@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { captureToken, client, explain, money, setToken } from '../api';
 import { LiveAccess, LiveMap } from './live';
 import { PinMap } from './pin';
+import { every } from '../activity';
 
 const call = client('admin', () => location.reload());
 const fmt = (iso?: string | null) => (iso ? new Date(Date.parse(iso) + 12 * 3600_000).toISOString().replace('T', ' ').slice(0, 16).replace(/^(\d+)-(\d+)-(\d+)/, '$3/$2/$1') : '—');
@@ -440,7 +441,7 @@ function Money() {
 
 function FaceReports() {
   const { data, load } = useLoad<any[]>('/api/admin/face-reports');
-  useEffect(() => { const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { let first = true; return every(() => { if (first) { first = false; return; } return load(); }, 30000); }, [load]);   // paused while the tab is hidden, slower when idle
   const handle = async (id: number) => { const note = prompt('What did you find?'); if (note) { await call(`/api/admin/face-reports/${id}/handle`, { body: { note } }); void load(); } };
   const why: Record<string, string> = { no_match: 'Not the same person', unclear: 'Selfie too unclear to tell', no_photo: 'No photo to compare' };
   if (!data?.length) return null;
@@ -502,7 +503,8 @@ function FaceCrop({ d, onSaved }: { d: any; onSaved: () => void }) {
 
 function Alerts() {
   const { data, err, load } = useLoad<any[]>('/api/admin/alerts');
-  useEffect(() => { const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
+  // emergencies: keeps checking (every 30 s) even with the tab in the background, and never slows down for an idle screen
+  useEffect(() => { let first = true; return every(() => { if (first) { first = false; return; } return load(); }, 15000, { hidden: 30_000, noIdle: true }); }, [load]);
   const handle = async (id: number) => { const note = prompt('What was done?'); if (note) { await call(`/api/admin/alerts/${id}/handle`, { body: { note } }); void load(); } };
   const label: Record<string, string> = { emergency: 'EMERGENCY', off_route: 'Off route', long_stop: 'Long stop', overtime: 'Running late' };
   return (
